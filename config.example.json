@@ -1,0 +1,28 @@
+{
+  "//": "Copy to %USERPROFILE%\\.config\\magpie-flatten\\config.json (or set YCFLAT_CONFIG / plugin option 'config'). Each rule covers one provider/model you want to route through the flattener.",
+  "defaultRule": "yc",
+  "rules": {
+    "yc": {
+      "enabled": true,
+      "upstream": "https://api.xingchiapi.com",
+      "apiKeyEnv": "YC_API_KEY",
+      "ua": "codex_cli_rs/0.51.0 (Windows 11) terminal",
+      "originator": "codex_cli_rs",
+      "flattenAssistant": true,
+      "assistantPrefix": "assistant: ",
+      "stripStore": true,
+      "stripProviderPrefix": true,
+      "onlyModels": ["gpt-6.1-sol"]
+    },
+    "example-other-vendor": {
+      "enabled": false,
+      "upstream": "https://api.example-vendor.com",
+      "apiKey": "sk-REPLACE_ME",
+      "ua": "pi",
+      "flattenAssistant": true,
+      "assistantPrefix": "assistant: ",
+      "stripStore": false,
+      "stripProviderPrefix": true
+    }
+  }
+}

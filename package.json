@@ -1,0 +1,47 @@
+{
+  "name": "magpie-flatten",
+  "version": "0.1.0",
+  "description": "Magpie plugin: a general, rule-driven local proxy that folds assistant history into user turns to defeat provider-side 'N model turns' walls. Add one rule per provider/model you want covered.",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./proxy.mjs": "./proxy.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "proxy.mjs",
+    "config.example.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": ["magpie", "magpie-plugin", "flatten", "turns", "responses", "chat-completions"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zds-yrt/magpie-flatten.git"
+  },
+  "homepage": "https://github.com/zds-yrt/magpie-flatten#readme",
+  "bugs": {
+    "url": "https://github.com/zds-yrt/magpie-flatten/issues"
+  },
+  "engines": {
+    "magpie": ">=0.1.1340"
+  },
+  "magpie": {
+    "name": "flatten",
+    "summary": {
+      "en": "Rule-driven local proxy: for each provider/model you enable, it folds assistant history into user turns (plus optional store/model fixes) so provider turn caps never trip. Point that provider's responses/chat base URL at http://127.0.0.1:3457/<ruleId>/v1 .",
+      "zh": "规则驱动的本地代理：为你启用的每个供应商/模型，把历史里的 assistant 轮折叠成 user 轮（并可选修 store/model 等），从而绕过供应商的轮数上限。把该供应商的 responses/chat 基址指向 http://127.0.0.1:3457/<规则id>/v1 。"
+    },
+    "options": {
+      "port": 3457,
+      "config": ""
+    },
+    "service": {
+      "port": 3457,
+      "option": "port"
+    },
+    "permissions": []
+  }
+}
