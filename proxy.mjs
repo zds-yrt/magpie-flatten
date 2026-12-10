@@ -29,6 +29,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const DEFAULT_UA = process.env.YCFLAT_UA || 'codex_cli_rs/0.51.0 (Windows 11) terminal';
 
@@ -201,8 +202,11 @@ export default {
 };
 
 // ---- standalone runner ----
-const argvPath = (process.argv[1] || '').replace(/\\/g, '/');
-if (import.meta.url.endsWith(argvPath)) {
+const invokedDirectly = (() => {
+  try { return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url); }
+  catch { return false; }
+})();
+if (invokedDirectly) {
   const port = Number(process.env.PORT) || 3457;
   const { path: cfgPath, config } = loadConfig();
   startProxy({ port, rules: config.rules, defaultRule: config.defaultRule, log: (m) => console.log('[flatten] ' + m) })
