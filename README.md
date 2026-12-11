@@ -85,11 +85,6 @@ Copy `config.example.json` to `%USERPROFILE%\.config\magpie-flatten\config.json`
 node selftest-provider.mjs   # 19 checks, local fake upstream, both protocols + SSE
 ```
 
-## Legacy
-
-`proxy.mjs` / `selftest.mjs` are the previous **service edition** (localhost
-port + `providers.json` base-URL redirect). They are kept for reference only and
-are not wired into `index.mjs`.
 
 ## Revert
 
