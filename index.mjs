@@ -1,1 +1,1 @@
-export { default } from './proxy.mjs';
+export { FlattenProviderPlugin } from './provider.mjs';

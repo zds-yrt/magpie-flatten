@@ -1,16 +1,16 @@
 {
   "name": "magpie-flatten",
-  "version": "0.1.0",
-  "description": "Magpie plugin: a general, rule-driven local proxy that folds assistant history into user turns to defeat provider-side 'N model turns' walls. Add one rule per provider/model you want covered.",
+  "version": "0.2.0",
+  "description": "Magpie provider plugin: folds assistant history into user turns (in auth.loader().fetch, no local service/port) to defeat provider-side 'N model turns' walls. Add one rule per provider/model; translates Chat<->Responses when needed.",
   "type": "module",
   "main": "./index.mjs",
   "exports": {
     ".": "./index.mjs",
-    "./proxy.mjs": "./proxy.mjs"
+    "./provider.mjs": "./provider.mjs"
   },
   "files": [
     "index.mjs",
-    "proxy.mjs",
+    "provider.mjs",
     "config.example.json",
     "README.md",
     "LICENSE"
@@ -31,16 +31,12 @@
   "magpie": {
     "name": "flatten",
     "summary": {
-      "en": "Rule-driven local proxy: for each provider/model you enable, it folds assistant history into user turns (plus optional store/model fixes) so provider turn caps never trip. Point that provider's responses/chat base URL at http://127.0.0.1:3457/<ruleId>/v1 .",
-      "zh": "规则驱动的本地代理：为你启用的每个供应商/模型，把历史里的 assistant 轮折叠成 user 轮（并可选修 store/model 等），从而绕过供应商的轮数上限。把该供应商的 responses/chat 基址指向 http://127.0.0.1:3457/<规则id>/v1 。"
+      "en": "Provider plugin (no service, no port): for each provider/model you enable, it folds assistant history into user turns inside auth.loader().fetch and forwards upstream, so provider turn caps never trip. Exposes a 'flatten' provider you pick models from.",
+      "zh": "provider 插件（无服务、无端口）：为你启用的每个供应商/模型，在 auth.loader().fetch 里把历史 assistant 轮折叠成 user 轮再转发上游，绕过轮数上限。暴露一个 'flatten' provider，你直接选它的模型。"
     },
     "options": {
-      "port": 3457,
-      "config": ""
-    },
-    "service": {
-      "port": 3457,
-      "option": "port"
+      "config": "",
+      "providerId": "flatten"
     },
     "permissions": []
   }
