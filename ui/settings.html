@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flatten</title>
+<script src="_magpie/bridge.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    padding: 12px 4px 16px;
+    font: 13px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  p.lead { margin: 0 0 12px; opacity: .72; }
+  .card {
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin: 0 0 10px;
+    background: var(--magpie-pane, transparent);
+  }
+  .row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .row > label { flex: 0 0 132px; opacity: .8; }
+  input[type="number"], input[type="text"] {
+    flex: 1 1 auto; min-width: 0;
+    padding: 4px 8px; border-radius: 7px;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    background: var(--magpie-card, transparent);
+    color: inherit; font: inherit;
+  }
+  input[type="checkbox"] { width: 15px; height: 15px; }
+  .hint { opacity: .6; font-size: 12px; margin: 2px 0 0 142px; }
+  .bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  button {
+    padding: 5px 14px; border-radius: 8px; font: inherit; cursor: pointer;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    background: var(--magpie-card, transparent); color: inherit;
+  }
+  button.primary { font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { flex: 1 1 auto; opacity: .75; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .wall { font-size: 12px; opacity: .78; }
+  .wall b { font-weight: 600; }
+</style>
+</head>
+<body>
+  <h2>flatten：让 yc 的 GPT 不再撞轮数墙</h2>
+  <p class="lead">上游对单次请求里的 assistant 轮数有上限（实测 105 轮即 400 <code>session_turn_limit_exceeded</code>）。本插件把「最近 N 轮以外」的 assistant 轮改写成 user 轮（文字前加 <code>assistant: </code>），内容一字不丢，只改角色，于是上游永远数不到上限。</p>
+
+  <div class="card">
+    <div class="row">
+      <label for="keep">保留最近轮数 N</label>
+      <input id="keep" type="number" min="0" max="100" step="1">
+    </div>
+    <p class="hint">这几轮仍以 assistant 身份发给模型；更早的才折叠。建议 10–30。</p>
+
+    <div class="row">
+      <label for="on">启用折叠</label>
+      <input id="on" type="checkbox">
+    </div>
+    <p class="hint">关掉就恢复原始行为（会再次撞墙），用于排查。</p>
+
+    <div class="row">
+      <label for="prov">借用哪个供应商</label>
+      <input id="prov" type="text" spellcheck="false">
+    </div>
+    <p class="hint">默认 <code>yc</code>：密钥、地址、模型列表直接读 magpie 的 providers.json，不复制、不落盘。</p>
+
+    <div class="row">
+      <label for="pid">暴露的 provider id</label>
+      <input id="pid" type="text" spellcheck="false">
+    </div>
+    <p class="hint">在 magpie / Codex 里选模型时看到的前缀，默认 <code>flatten</code>。</p>
+
+    <div class="bar">
+      <button id="save" class="primary">保存</button>
+      <button id="reset">恢复默认</button>
+      <span id="status"></span>
+    </div>
+  </div>
+
+  <div class="card wall">
+    <b>它不做什么：</b>不压缩上下文、不改你的会话、不动 magpie 的 providers.json；不代理别的供应商；不解决上下文窗口本身的上限（那是 Codex 的 272k 自动压缩）。<br>
+    <b>关于「登录」按钮：</b>magpie 会给每个插件 provider 画一个登录入口。本插件声明的是一次点击即完成的免密钥方式——它只是去 providers.json 里确认 yc 的密钥在，不需要输入任何东西。
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $('status');
+  const DEFAULTS = { provider: 'yc', keepTurns: 20, foldEnabled: true, providerId: 'flatten' };
+
+  const say = (text, tone) => {
+    statusEl.textContent = text || '';
+    statusEl.style.color = tone === 'bad' ? '#d0554f' : tone === 'ok' ? '#3f9a5a' : '';
+  };
+
+  const fill = (o) => {
+    const v = Object.assign({}, DEFAULTS, o || {});
+    $('keep').value = Number(v.keepTurns) >= 0 ? Number(v.keepTurns) : DEFAULTS.keepTurns;
+    $('on').checked = v.foldEnabled !== false;
+    $('prov').value = v.provider || DEFAULTS.provider;
+    $('pid').value = v.providerId || DEFAULTS.providerId;
+  };
+
+  const read = () => ({
+    provider: $('prov').value.trim() || DEFAULTS.provider,
+    keepTurns: Math.max(0, Math.min(100, Number($('keep').value) || 0)),
+    foldEnabled: $('on').checked,
+    providerId: $('pid').value.trim() || DEFAULTS.providerId,
+  });
+
+  async function load() {
+    if (!window.magpie || !magpie.options) {
+      say('这个 magpie 版本没有面板接口，直接用 magpie 的 Options 编辑。', 'bad');
+      fill(DEFAULTS);
+      return;
+    }
+    try {
+      await magpie.ready;
+      fill(await magpie.options.get());
+      say('');
+    } catch (e) {
+      say('读取设置失败：' + ((e && e.message) || e), 'bad');
+    }
+  }
+
+  $('save').addEventListener('click', async () => {
+    const next = read();
+    $('save').disabled = true;
+    try {
+      await magpie.options.set(next);
+      fill(next);
+      say('已保存，下一次请求生效', 'ok');
+    } catch (e) {
+      say('保存失败：' + ((e && e.message) || e), 'bad');
+    } finally {
+      $('save').disabled = false;
+    }
+  });
+
+  $('reset').addEventListener('click', async () => {
+    fill(DEFAULTS);
+    try {
+      await magpie.options.set(DEFAULTS);
+      say('已恢复默认', 'ok');
+    } catch (e) {
+      say('恢复失败：' + ((e && e.message) || e), 'bad');
+    }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

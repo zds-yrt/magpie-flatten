@@ -1,7 +1,7 @@
 {
   "name": "magpie-flatten",
-  "version": "0.2.0",
-  "description": "Magpie provider plugin: folds assistant history into user turns (in auth.loader().fetch, no local service/port) to defeat provider-side 'N model turns' walls. Add one rule per provider/model; translates Chat<->Responses when needed.",
+  "version": "0.3.0",
+  "description": "magpie provider plugin: keeps yc's GPT models going past the upstream's ~105 model-turn wall by folding older assistant turns into user turns, inside auth.loader().fetch. No sign-in, no port, no config file: it borrows the yc provider already in magpie.",
   "type": "module",
   "main": "./index.mjs",
   "exports": {
@@ -11,11 +11,11 @@
   "files": [
     "index.mjs",
     "provider.mjs",
-    "config.example.json",
+    "ui/settings.html",
     "README.md",
     "LICENSE"
   ],
-  "keywords": ["magpie", "magpie-plugin", "flatten", "turns", "responses", "chat-completions"],
+  "keywords": ["magpie", "magpie-plugin", "flatten", "turns", "responses", "yc"],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,13 +31,26 @@
   "magpie": {
     "name": "flatten",
     "summary": {
-      "en": "Provider plugin (no service, no port): for each provider/model you enable, it folds assistant history into user turns inside auth.loader().fetch and forwards upstream, so provider turn caps never trip. Exposes a 'flatten' provider you pick models from.",
-      "zh": "provider 插件（无服务、无端口）：为你启用的每个供应商/模型，在 auth.loader().fetch 里把历史 assistant 轮折叠成 user 轮再转发上游，绕过轮数上限。暴露一个 'flatten' provider，你直接选它的模型。"
+      "en": "Provider plugin for yc's GPT models: folds assistant turns older than the last N into user turns so the upstream's ~105 model-turn wall never trips. Borrows the yc key and models from magpie; no sign-in.",
+      "zh": "yc 的 GPT 模型专用 provider 插件：把最近 N 轮以外的 assistant 轮折叠成 user 轮，让上游约 105 轮的模型轮数墙永远撞不上。密钥和模型直接借用 magpie 里的 yc，无需登录。"
     },
     "options": {
-      "config": "",
+      "provider": "yc",
+      "keepTurns": 20,
+      "foldEnabled": true,
       "providerId": "flatten"
     },
+    "panels": [
+      {
+        "slot": "settings",
+        "title": "flatten: no turn cap",
+        "titles": {
+          "zh": "flatten：yc 轮数墙",
+          "zh-TW": "flatten：yc 輪數牆"
+        },
+        "file": "ui/settings.html"
+      }
+    ],
     "permissions": []
   }
 }
