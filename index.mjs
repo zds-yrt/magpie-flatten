@@ -1,1 +1,0 @@
-export { FlattenProviderPlugin } from './provider.mjs';

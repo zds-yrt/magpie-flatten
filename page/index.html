@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>flatten</title>
+  <script src="_magpie/bridge.js"></script>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px clamp(16px, 4vw, 40px) 40px; color: var(--magpie-fg, #24242a); background: var(--magpie-bg, transparent); font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+    .wrap { width: min(100%, 620px); margin: 0 auto; }
+    .eyebrow { margin: 0 0 5px; color: var(--magpie-muted, #777780); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+    h1 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 680; }
+    .subtitle { margin: 7px 0 22px; color: var(--magpie-muted, #777780); }
+    .card { padding: 22px clamp(16px, 3vw, 26px); border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 14px; background: var(--magpie-pane, rgba(127,127,127,.055)); box-shadow: 0 4px 16px rgba(0,0,0,.035); }
+    .field + .field { margin-top: 20px; }
+    label { display: block; margin-bottom: 7px; font-weight: 620; }
+    .control { width: min(100%, 420px); }
+    input[type=number], input[type=text], select { display: block; width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 9px; background: var(--magpie-card, transparent); color: inherit; font: inherit; outline: none; }
+    input:focus, select:focus { border-color: #7167e8; box-shadow: 0 0 0 3px color-mix(in srgb, #7167e8 20%, transparent); }
+    .hint { margin: 6px 0 0; color: var(--magpie-muted, #777780); font-size: 12.5px; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .toggle-row > div > label { margin: 0; }
+    .switch { position: relative; flex: 0 0 auto; width: 42px; height: 24px; }
+    .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .track { position: absolute; inset: 0; border-radius: 99px; background: color-mix(in srgb, currentColor 22%, transparent); cursor: pointer; transition: background .18s ease; }
+    .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--magpie-card, #fff); box-shadow: 0 1px 3px #0003; transition: transform .18s ease; }
+    .switch input:checked + .track { background: #7167e8; }
+    .switch input:checked + .track::after { transform: translateX(18px); }
+    .divider { height: 1px; margin: 20px 0; background: color-mix(in srgb, currentColor 10%, transparent); }
+    .add-grid { display: grid; grid-template-columns: minmax(120px, .8fr) minmax(160px, 1.2fr) auto; gap: 9px; align-items: end; }
+    .add-grid label { font-size: 12px; color: var(--magpie-muted, #777780); font-weight: 550; }
+    .add-grid input, .add-grid select { min-width: 0; }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
+    button { min-height: 38px; padding: 7px 16px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 9px; background: var(--magpie-card, transparent); color: inherit; font: inherit; cursor: pointer; }
+    button.primary { border-color: #7167e8; background: #7167e8; color: white; font-weight: 620; }
+    button.small { min-height: 34px; padding: 5px 11px; }
+    button:disabled { opacity: .55; cursor: default; }
+    #status { flex: 1 1 150px; color: var(--magpie-muted, #777780); font-size: 12.5px; }
+    #status[data-kind="error"] { color: #c94c4c; }
+    .footnote { margin: 14px 2px 0; color: var(--magpie-muted, #777780); font-size: 12px; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: .94em; }
+    @media (max-width: 520px) { body { padding: 20px 14px 30px; } .card { padding: 18px 15px; } .add-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <p class="eyebrow">透明中间件</p>
+    <h1>flatten</h1>
+    <p class="subtitle">只处理你配置选择的供应商和模型；默认目标是 <code>yc / gpt-6.1-sol</code>。</p>
+
+    <section class="card" aria-label="flatten 控制面板">
+      <div class="field">
+        <label for="target">当前目标</label>
+        <div class="control"><select id="target"><option value="yc::gpt-6.1-sol">yc / gpt-6.1-sol</option></select></div>
+        <p class="hint">只显示你添加的供应商 / 模型组合。</p>
+      </div>
+
+      <div class="field">
+        <label>添加已配置的目标</label>
+        <div class="add-grid">
+          <div><label for="provider">供应商</label><select id="provider"><option value="yc">yc (yc)</option></select></div>
+          <div><label for="model">模型 ID</label><input id="model" type="text" list="knownModels" placeholder="例如 gpt-6.1-sol" spellcheck="false"><datalist id="knownModels"></datalist></div>
+          <button id="addTarget" class="small">添加</button>
+        </div>
+        <p class="hint">供应商从 magpie 当前配置读取；模型 ID 只作为目标匹配，不会创建模型。</p>
+      </div>
+
+      <div class="field">
+        <label for="keepTurns">保留最近轮数</label>
+        <div class="control"><input id="keepTurns" type="number" min="0" max="100" step="1" value="90"></div>
+        <p class="hint">最近轮次保持 assistant；更早 assistant 回复标为历史上下文。默认 90。</p>
+      </div>
+
+      <div class="divider"></div>
+      <div class="toggle-row">
+        <div><label for="enabled">启用折叠</label><p class="hint">关闭后请求原样发送。</p></div>
+        <label class="switch" aria-label="启用折叠"><input id="enabled" type="checkbox" checked><span class="track"></span></label>
+      </div>
+      <div class="actions">
+        <button id="save" class="primary">保存设置</button>
+        <button id="reset">恢复默认</button>
+        <span id="status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+    <p class="footnote">默认目标是 yc / gpt-6.1-sol。不会创建 provider、登录项或新模型。</p>
+  </main>
+
+  <script>
+    (() => {
+      const defaults = {
+        providerId: 'yc', targetModel: 'gpt-6.1-sol', keepTurns: 90, enabled: true,
+        assistantPrefix: 'assistant: ', targets: [{ providerId: 'yc', model: 'gpt-6.1-sol' }],
+        selectedTarget: 'yc::gpt-6.1-sol',
+      };
+      const $ = (id) => document.getElementById(id);
+      let providers = [{ id: 'yc', name: 'yc' }];
+      let settings = { ...defaults };
+      const pairKey = (target) => `${target.providerId}::${target.model}`;
+      const status = (text, kind = '') => { $('status').textContent = text; $('status').dataset.kind = kind; };
+
+      function populateProviders() {
+        const configured = [...providers];
+        if (!configured.some((provider) => provider.id === 'yc')) configured.unshift({ id: 'yc', name: 'yc' });
+        $('provider').replaceChildren(...configured.map((provider) => {
+          const option = document.createElement('option');
+          option.value = provider.id;
+          option.textContent = `${provider.name || provider.id} (${provider.id})`;
+          return option;
+        }));
+        $('provider').value = settings.providerId || 'yc';
+      }
+
+      function populateTargets() {
+        const targets = Array.isArray(settings.targets) && settings.targets.length ? settings.targets : defaults.targets;
+        settings.targets = targets;
+        $('target').replaceChildren(...targets.map((target) => {
+          const option = document.createElement('option');
+          option.value = pairKey(target);
+          option.textContent = `${target.providerId} / ${target.model}`;
+          return option;
+        }));
+        const legacyKey = `${settings.providerId || 'yc'}\u0000${settings.targetModel || 'gpt-6.1-sol'}`;
+        const selected = targets.some((target) => pairKey(target) === settings.selectedTarget)
+          ? settings.selectedTarget
+          : targets.some((target) => pairKey(target) === legacyKey.replace('\u0000', '::'))
+            ? legacyKey.replace('\u0000', '::')
+            : pairKey(targets[0]);
+        settings.selectedTarget = selected;
+        $('target').value = selected;
+      }
+
+      function fill(value) {
+        settings = { ...defaults, ...(value || {}) };
+        if (!Array.isArray(settings.targets) || !settings.targets.length) settings.targets = [...defaults.targets];
+        populateProviders();
+        populateTargets();
+        $('keepTurns').value = Number(settings.keepTurns) >= 0 ? Number(settings.keepTurns) : defaults.keepTurns;
+        $('enabled').checked = settings.enabled !== false;
+        const knownModels = [...new Set(settings.targets.map((target) => target.model))];
+        $('knownModels').replaceChildren(...knownModels.map((model) => {
+          const option = document.createElement('option'); option.value = model; return option;
+        }));
+      }
+
+      function read() {
+        const target = settings.targets.find((item) => pairKey(item) === $('target').value) || defaults.targets[0];
+        return {
+          ...settings,
+          providerId: target.providerId,
+          targetModel: target.model,
+          selectedTarget: pairKey(target),
+          keepTurns: Math.max(0, Math.min(100, Number($('keepTurns').value) || 0)),
+          enabled: $('enabled').checked,
+          assistantPrefix: defaults.assistantPrefix,
+        };
+      }
+
+      $('addTarget').addEventListener('click', () => {
+        const providerId = $('provider').value;
+        const model = $('model').value.trim();
+        if (!providerId || !model) return status('请选择供应商并填写模型 ID', 'error');
+        const target = { providerId, model };
+        if (!settings.targets.some((item) => pairKey(item) === pairKey(target))) settings.targets = [...settings.targets, target];
+        settings.selectedTarget = pairKey(target);
+        fill(settings);
+        $('target').value = pairKey(target);
+        $('model').value = '';
+        status('目标已添加，保存后生效');
+      });
+      $('target').addEventListener('change', () => { settings.selectedTarget = $('target').value; });
+
+      $('save').addEventListener('click', async () => {
+        $('save').disabled = true;
+        try { const next = read(); await magpie.options.set(next); fill(next); status('设置已保存'); }
+        catch (error) { status('保存失败：' + ((error && error.message) || error), 'error'); }
+        finally { $('save').disabled = false; }
+      });
+      $('reset').addEventListener('click', async () => {
+        try { await magpie.options.set(defaults); fill(defaults); status('已恢复默认'); }
+        catch (error) { status('恢复失败：' + ((error && error.message) || error), 'error'); }
+      });
+
+      async function load() {
+        fill(defaults);
+        try {
+          await magpie.ready;
+          const [options, providerList] = await Promise.all([magpie.options.get(), magpie.read('providers:list')]);
+          providers = Array.isArray(providerList) ? providerList : providers;
+          fill(options);
+          status('');
+        } catch (error) {
+          status('供应商列表读取失败，当前显示默认目标：' + ((error && error.message) || error), 'error');
+        }
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

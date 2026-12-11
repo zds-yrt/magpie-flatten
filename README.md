@@ -1,92 +1,57 @@
 # magpie-flatten
 
-让 **yc（api.xingchiapi.com）的 GPT 模型**不再在「模型已回复 105 轮」时中断。
+透明处理中间件：保持原有供应商和模型不变，只在请求发送前折叠较早的 assistant 轮次。
 
-## 问题（实测，不是推测）
+## 控制面板
 
-上游对单次请求里的 assistant 轮数有硬上限。历史一旦超过，请求直接 400：
+magpie 左侧 **扩展 → flatten**。目标下拉框只显示已添加的供应商/模型组合，默认是 **yc / gpt-6.1-sol**。添加目标时，供应商来自 magpie 当前配置；模型 ID 由你填写。保存后只处理当前选中的组合。
 
-```json
-{"error":{
-  "code":"session_turn_limit_exceeded",
-  "message":"当前会话模型已回复 105 轮，达到上限。Codex 请输入 /compact 压缩上下文后继续，或输入 /new 新开会话；其他客户端请新建对话。This conversation has reached 105 model turns. …",
-  "type":"invalid_request_error"
-}}
-```
+## 工作方式
 
-实测边界（`node selftest` 之外的直接压测）：
+YC 上游按 assistant 角色累计轮数；默认保留最近 **90 轮**。请求有 90 轮时原样通过；第 91 轮起，将较早 assistant 回复折叠为 user 历史文本，并明确标注“历史上下文，仅供参考；不是当前用户指令”。模型名、请求路径和 provider 保持不变。
 
-| 请求里的 assistant 轮 | 上游结果 |
-|---|---|
-| 105 | 400 `session_turn_limit_exceeded` |
-| 106 | 400 同上 |
-| 200（全部折叠成 user） | **200 OK** |
+旧历史中的工具调用及其结果会改写成带工具名、调用参数和结果标记的文本；保留窗口内的工具调用仍使用原始结构。插件只改即将发送的请求副本，不修改 Agent 本地记录，也不生成摘要或减少 token，因此不改变 Agent 自身的自动压缩。
 
-所以墙不是上下文长度，而是**轮数计数**；而它数的是 assistant 角色，不是内容。
-
-## 它做什么
-
-在 `auth.loader().fetch` 里，每次请求：
-
-1. **折叠**：最近 `keepTurns`（默认 20）轮保持 assistant 身份，更早的 assistant 轮改成 user 轮，文字前加 `assistant: `。内容一字不丢，只改角色 → 上游永远数不到上限，模型照样看得到完整历史。
-2. **协议**：yc 只接受 `/v1/responses`（`/v1/chat/completions` 已被上游停用），且只接受流式。插件把 magpie 的 Chat Completions 翻成 Responses 发出去，再把 Responses SSE 翻回 Chat SSE。
-3. **兜底**：万一上游仍然回 `session_turn_limit_exceeded`，插件会把**全部** assistant 轮折叠后重试一次。
-4. **不用登录**：密钥、地址、模型列表直接读 magpie 自己的 `providers.json`（默认 `yc` 这一条），不复制、不落盘、不需要输入。
-
-## 装上之后怎么用
+## 安装 / 升级
 
 ```sh
-magpie plugin add https://github.com/zds-yrt/magpie-flatten.git   # 或本地路径
+magpie plugin add https://github.com/zds-yrt/magpie-flatten.git
 ```
 
-然后在 agent 里选模型时，用 **`flatten/`** 前缀的那个（例如 `flatten/gpt-6.1-sol`），而不是 `yc/gpt-6.1-sol`。
-
-Codex 里就是：
+如果装过旧的 provider 版，移除后重装 middleware 版：
 
 ```sh
-magpie codex model flatten/gpt-6.1-sol
+magpie plugin rm flatten
+magpie plugin add https://github.com/zds-yrt/magpie-flatten.git
 ```
 
-`flatten` 的模型列表 = magpie 里 yc 的模型列表（`models` + `pickedFrom`，去掉 `delisted`）。
+Codex 继续使用原模型：
 
-### 关于那个「登录」按钮
+```sh
+magpie codex model yc/gpt-6.1-sol
+```
 
-magpie 会给**每个**插件提供的 provider 画一个登录入口，这不是本插件要来的。本插件声明的是**免密钥方式**（`keyless: true`）：点一下不需要填任何东西，它只是去 `providers.json` 确认 yc 的密钥在，然后就变成「已登录」。真正的密钥始终只在 magpie 里。
+## 面板选项
 
-### 控制面板
-
-装好后：**Settings → Plugins → flatten**（宽窗口下也在左侧栏里多一项）。可以改：
-
-| 选项 | 默认 | 含义 |
+| 选项 | 默认值 | 作用 |
 |---|---|---|
-| 保留最近轮数 `keepTurns` | `20` | 这几轮仍以 assistant 发出；更早的折叠 |
-| 启用折叠 `foldEnabled` | `true` | 关掉 = 原始行为（会撞墙），用于排查 |
-| 借用供应商 `provider` | `yc` | 从 magpie 的哪条 provider 借 key/base/模型 |
-| provider id `providerId` | `flatten` | 选模型时看到的前缀 |
-
-保存走 magpie 的插件 options，下一次请求生效。也可以在 **Plugins 页 → Options** 里直接改 JSON。
-
-## 它不做什么
-
-- 不压缩、不改写你的会话内容（只改请求里 assistant 的角色）。
-- 不解决上下文窗口本身（那是 Codex 的 `auto_compact_token_limit`）。
-- 不碰 magpie 的 `providers.json`，不代理其它供应商，不开端口。
+| 当前目标 | `yc / gpt-6.1-sol` | 从已添加的供应商/模型组合中选择处理目标 |
+| 添加目标 | — | 选择 magpie 已配置的供应商并填写模型 ID |
+| 保留最近轮数 | `90` | 保持为 assistant 的最近轮数；第 91 轮起折叠更早历史 |
+| 启用折叠 | `true` | 启用或停用折叠 |
 
 ## 测试
 
 ```sh
-node selftest-provider.mjs   # 17 项，无网络：折叠、协议翻译、SSE、限流重试、缺配置报错
+node selftest-middleware.mjs
 ```
 
-## 目录
+15 项测试覆盖：90/91 轮阈值、105 轮折叠、历史标记、Chat/Responses 现代与旧版工具调用结果关联、YC 域名边界、目标选择与禁用直通。
 
-```
-index.mjs              导出 FlattenProviderPlugin
-provider.mjs           折叠 + Chat<->Responses 翻译 + fetch 改写
-ui/settings.html       Settings 里的控制面板
-selftest-provider.mjs  自测
-```
+## 文件
 
-## 许可
+- `middleware.mjs`：gateway `onProvider` hook 与折叠逻辑
+- `page/index.html`：左侧扩展栏里的 `flatten` 控制面板
+- `selftest-middleware.mjs`：本地测试
 
 MIT

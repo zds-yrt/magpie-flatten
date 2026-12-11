@@ -1,21 +1,16 @@
 {
   "name": "magpie-flatten",
-  "version": "0.3.0",
-  "description": "magpie provider plugin: keeps yc's GPT models going past the upstream's ~105 model-turn wall by folding older assistant turns into user turns, inside auth.loader().fetch. No sign-in, no port, no config file: it borrows the yc provider already in magpie.",
+  "version": "0.4.0",
+  "description": "Transparent magpie gateway middleware: choose configured provider/model pairs and fold older assistant turns only on the selected request.",
   "type": "module",
-  "main": "./index.mjs",
-  "exports": {
-    ".": "./index.mjs",
-    "./provider.mjs": "./provider.mjs"
-  },
   "files": [
-    "index.mjs",
-    "provider.mjs",
-    "ui/settings.html",
+    "middleware.mjs",
+    "selftest-middleware.mjs",
+    "page/index.html",
     "README.md",
     "LICENSE"
   ],
-  "keywords": ["magpie", "magpie-plugin", "flatten", "turns", "responses", "yc"],
+  "keywords": ["magpie", "magpie-plugin", "magpie-middleware", "gateway", "turns"],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -29,28 +24,28 @@
     "magpie": ">=0.1.1340"
   },
   "magpie": {
-    "name": "flatten",
+    "name": "yc turn wall bypass",
     "summary": {
-      "en": "Provider plugin for yc's GPT models: folds assistant turns older than the last N into user turns so the upstream's ~105 model-turn wall never trips. Borrows the yc key and models from magpie; no sign-in.",
-      "zh": "yc 的 GPT 模型专用 provider 插件：把最近 N 轮以外的 assistant 轮折叠成 user 轮，让上游约 105 轮的模型轮数墙永远撞不上。密钥和模型直接借用 magpie 里的 yc，无需登录。"
+      "en": "Transparent gateway middleware: choose configured provider/model pairs, defaulting to yc/gpt-6.1-sol; fold older assistant turns only on the selected request.",
+      "zh": "透明网关中间件：从已配置的供应商/模型组合中选择目标，默认 yc/gpt-6.1-sol；只折叠所选请求中的较早 assistant 轮。"
+    },
+    "middleware": "./middleware.mjs",
+    "page": {
+      "title": "flatten",
+      "titles": { "zh": "flatten", "zh-TW": "flatten" },
+      "file": "page/index.html"
     },
     "options": {
-      "provider": "yc",
-      "keepTurns": 20,
-      "foldEnabled": true,
-      "providerId": "flatten"
+      "providerId": "yc",
+      "targetModel": "gpt-6.1-sol",
+      "targets": [
+        { "providerId": "yc", "model": "gpt-6.1-sol" }
+      ],
+      "selectedTarget": "yc::gpt-6.1-sol",
+      "keepTurns": 90,
+      "enabled": true,
+      "assistantPrefix": "assistant: "
     },
-    "panels": [
-      {
-        "slot": "settings",
-        "title": "flatten: no turn cap",
-        "titles": {
-          "zh": "flatten：yc 轮数墙",
-          "zh-TW": "flatten：yc 輪數牆"
-        },
-        "file": "ui/settings.html"
-      }
-    ],
-    "permissions": []
+    "permissions": ["providers:list"]
   }
 }
